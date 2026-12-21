@@ -1,0 +1,5 @@
+food_id,name,score,growth,spawn_weight,comment
+1,normal_apple,10,1,75,Standard food item
+2,golden_berry,30,2,20,High-value food item
+3,energy_orb,50,3,5,Rare bonus food item
+4,death_drop,15,1,0,Dropped when a snake dies (not randomly spawned)

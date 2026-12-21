@@ -1,0 +1,43 @@
+{
+  "rules": {
+    "map_width": 80,
+    "map_height": 40,
+    "aoi_cell_size": 10,
+    "tick_rate_hz": 10,
+    "initial_snake_len": 4,
+    "max_food_count": 120,
+    "heartbeat_timeout_sec": 15,
+    "leaderboard_top_n": 10,
+    "respawn_delay_ticks": 15
+  },
+  "food_types": [
+    {
+      "food_id": 1,
+      "name": "normal_apple",
+      "score": 10,
+      "growth": 1,
+      "spawn_weight": 75
+    },
+    {
+      "food_id": 2,
+      "name": "golden_berry",
+      "score": 30,
+      "growth": 2,
+      "spawn_weight": 20
+    },
+    {
+      "food_id": 3,
+      "name": "energy_orb",
+      "score": 50,
+      "growth": 3,
+      "spawn_weight": 5
+    },
+    {
+      "food_id": 4,
+      "name": "death_drop",
+      "score": 15,
+      "growth": 1,
+      "spawn_weight": 0
+    }
+  ]
+}

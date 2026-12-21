@@ -1,0 +1,37 @@
+name: CI (Linux epoll + ASan + Config Pipeline)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run config validation and generation pipeline
+        run: |
+          python3 tools/config_pipeline.py \
+            --csv-dir configs/csv \
+            --out-header src/game/generated_config.h \
+            --out-json configs/generated/game_config.json
+
+      - name: Configure and build (Debug + ASan/UBSan + epoll)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DBUILD_TESTS=ON
+          cmake --build build -j
+
+      - name: Run C++ unit tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Run end-to-end bot load test
+        run: |
+          ./build/snake_server --port 19000 --log-level warn &
+          SERVER_PID=$!
+          sleep 1
+          python3 tools/load_test.py --host 127.0.0.1 --port 19000 --bots 30 --duration 5
+          kill -INT $SERVER_PID || true
+          wait $SERVER_PID || true

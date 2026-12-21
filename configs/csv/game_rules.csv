@@ -1,0 +1,10 @@
+key,value,type,min_val,max_val,comment
+map_width,80,int,20,500,Map width in grid cells
+map_height,40,int,20,500,Map height in grid cells
+aoi_cell_size,10,int,4,50,Grid cell size for 9-grid AOI
+tick_rate_hz,10,int,2,60,Game logic ticks per second
+initial_snake_len,4,int,2,20,Initial snake body length on spawn
+max_food_count,120,int,10,2000,Maximum food items on the map
+heartbeat_timeout_sec,15,int,3,120,Seconds before idle client disconnects
+leaderboard_top_n,10,int,1,50,Number of players on leaderboard
+respawn_delay_ticks,15,int,1,200,Ticks before a dead player can respawn
