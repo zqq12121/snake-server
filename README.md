@@ -16,7 +16,7 @@
 * **游戏研发工程工具链 (`tools/`, `scripts/`)**
   * **配置表管线 (`tools/config_pipeline.py`)**：解析 `configs/csv/*.csv`，校验字段类型、上下界与主键唯一性，自动生成 C++ 强类型头文件 `src/game/generated_config.h` 与 JSON。
   * **并发压测工具 (`tools/load_test.py`)**：基于 `asyncio` 模拟并发机器人，输出 QPS、吞吐量与心跳 RTT（Avg / P95 / P99）。
-  * **Web 图形界面与网关 (`tools/web_gateway.py`, `tools/web_client/index.html`)**：零依赖 RFC 6455 WebSocket-to-TCP 网关 + HTML5 Canvas 界面，支持浏览器直接多人联机游玩、实时排行榜、延迟显示以及**九宫格 AOI 视野框可视化**。
+  * **Web 图形界面与网关 (`tools/web_gateway.py`, `tools/web_client/index.html`)**：零依赖 RFC 6455 WebSocket-to-TCP 网关 + 全屏 HTML5 Canvas 竞技场，支持 **60 FPS 帧间平滑插值、有机管状蛇身/双眼/吐信子/榜首皇冠建模、6 套可选皮肤、跟随视角/全图视角切换、实时小地图、粒子特效**与**九宫格 AOI 视野框可视化**。
   * **终端多人客户端 (`tools/play_client.py`)**：基于 Python 标准库 `curses`（零第三方依赖），可开多个终端窗口直接联机游玩。
 
 ---
@@ -115,9 +115,33 @@ snake-server/
 * 架构设计：[docs/architecture.md](docs/architecture.md)
 * 通信协议：[docs/protocol.md](docs/protocol.md)
 
-## 后续可扩展方向（Roadmap）
+## 后续完善方向（Engineering Roadmap）
 
-1. **Protobuf 接入**：将 `protocol/` 载荷序列化替换为 Protobuf，并配合导表管线生成协议与配置绑定。
-2. **房间系统与匹配服**：支持多房间隔离（每个房间独立 `GameWorld`）与观战模式。
-3. **Redis 排行榜 + 异步 MySQL 战绩落库**：独立持久化线程池异步写入，不阻塞逻辑 Tick。
-4. **帧增量同步 / 状态压缩**：对静态蛇身与食物下发 Delta 增量而非全量视野快照，进一步降低下行带宽。
+项目当前已完成单服核心闭环（网络层 + 协议层 + 游戏世界 + AOI + 导表管线 + 压测/可视化工具），后续可按游戏服务器真实生产演进路径分阶段迭代：
+
+### Phase 1：协议层与同步算法优化
+* **Protobuf / FlatBuffers 接入**：在 `src/protocol/` 抽象序列化层，将当前手写二进制载荷迁移至 Protobuf，支持字段演进与前后向兼容。
+* **状态增量同步（Delta Compression）**：目前每 Tick 下发视野内完整蛇身与食物快照，后续改为仅同步“新增/移动/移除”增量事件（Entity Enter / Move / Leave），预计可再降低 60%~80% 下行带宽。
+* **客户端预测与服务端和解（Client-Side Prediction）**：在现有 60FPS 插值基础上引入本地输入预测与延迟补偿，改善高延迟（>100ms）弱网手感。
+* **360° 自由角度移动模型**：将离散网格移动升级为连续二维坐标 + 空间哈希/四叉树碰撞检测，进一步贴近《Slither.io》/《贪吃蛇大作战》物理手感。
+
+### Phase 2：核心游戏玩法与房间系统
+* **多房间匹配与分线架构**：抽象 `RoomManager` 管理多个独立 `GameWorld`（支持快速匹配、自定义房间号、观战模式与房间满员自动扩容），并支持多逻辑线程（Actor 模型）横向扩展。
+* **丰富道具与技能机制**：通过策划 CSV 配置表驱动新增磁铁（扩大吸食半径）、加速护盾、双倍积分、地图缩圈（大逃杀模式）等玩法模块。
+* **皮肤与外观同步**：在登录协议中携带玩家所选 `skin_id`，实现全服可见个性化皮肤与击杀播报（Kill Feed）。
+
+### Phase 3：持久化、高可用与分布式拆分
+* **Redis 实时排行榜 + 异步 MySQL 落库**：使用 Redis ZSet 承接全服/赛季排行榜；新增独立持久化线程池异步写入玩家历史最高分与对局战绩，严禁阻塞游戏主 Tick。
+* **独立 C++ Gateway 网关服拆分**：将目前用于 Web 的 Python 网关下沉为高性能 C++ Gateway（统一承接 TCP / WebSocket / KCP 接入、鉴权、限流与协议转发），实现接入层与逻辑层解耦。
+* **配置热更新（Hot-Reload）与优雅停服**：支持 `SIGHUP` 或管理端指令不停服重载策划数值表，以及停服前广播倒计时与状态安全落盘。
+* **断线重连与会话保持**：引入 Token 鉴权与短暂掉线托管窗口（如 10 秒内重连无缝接管原蛇身）。
+
+### Phase 4：性能优化与可观测性闭环
+* **内存池 / 对象池深度优化**：针对高频分配的协议包、网络 `Buffer` 与实体快照引入定长内存池与零拷贝发送缓冲区，减少堆分配抖动。
+* **心跳与高频小包低延迟路径**：评估将 `C2S_HEARTBEAT` 在 I/O 线程直通回复或提升逻辑 Tick 至 20~30Hz，将 P99 响应延迟压低至 10ms 以内。
+* **可观测性与基准压测报告**：暴露 Prometheus `/metrics` 监控端点（在线数、Tick 耗时分布、队列积压、AOI 裁剪率、FD/内存占用），使用 `perf` + 火焰图完成多轮 Release 压测调优并沉淀优化对比报告。
+
+### Phase 5：工程工具链与研发效能提升
+* **策划配置表管线增强**：支持直接读取 `.xlsx`、跨表外键校验、差分热更包生成，并同步生成 C++ / Python / TypeScript 多端配置定义。
+* **对局录制与回放调试工具（Replay）**：录制服务端输入流与随机种子，支持离线确定性回放，用于定位线上偶发碰撞 Bug 与回归测试。
+* **自动化压测与混沌测试**：在 CI 中扩展高并发压测门槛、随机畸形包 Fuzzing 测试与断网/弱网模拟测试。
