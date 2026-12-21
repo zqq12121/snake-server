@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Snake Server · C++17 Multiplayer Arena</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131b31;
+      --border: #243252;
+      --text: #e6edf7;
+      --muted: #8b9bb8;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --danger: #fb7185;
+      --gold: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #131e3a 0%, var(--bg) 65%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      gap: 12px;
+    }
+    header {
+      width: 100%;
+      max-width: 1240px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(19, 27, 49, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 18px;
+      backdrop-filter: blur(8px);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+    .dot.online { background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .stats-bar { display: flex; gap: 18px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+    .stats-bar strong { color: var(--text); font-variant-numeric: tabular-nums; }
+    .workspace {
+      width: 100%;
+      max-width: 1240px;
+      display: grid;
+      grid-template-columns: 1fr 270px;
+      gap: 14px;
+      align-items: start;
+    }
+    .stage-wrap {
+      position: relative;
+      background: #070b16;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    }
+    canvas { display: block; width: 100%; height: auto; }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(7, 11, 22, 0.72);
+      backdrop-filter: blur(4px);
+    }
+    .overlay.hidden { display: none; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 28px;
+      width: 340px;
+      text-align: center;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+    }
+    .card h2 { font-size: 20px; margin-bottom: 8px; }
+    .card p { font-size: 13px; color: var(--muted); margin-bottom: 16px; line-height: 1.5; }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b1020;
+      color: var(--text);
+      font-size: 14px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+    button {
+      width: 100%;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #38bdf8, #3b82f6);
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    aside {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .panel h3 {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .lb-list { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+    .lb-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .lb-item.me { background: rgba(52, 211, 153, 0.16); border: 1px solid rgba(52, 211, 153, 0.45); }
+    .lb-score { font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+    .controls { font-size: 12px; color: var(--muted); line-height: 1.8; }
+    kbd {
+      background: #0b1020;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 6px;
+      color: var(--text);
+      font-size: 11px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span id="connDot" class="dot"></span>
+      <span>C++17 Snake Server</span>
+    </div>
+    <div class="stats-bar">
+      <span>得分: <strong id="statScore">0</strong></span>
+      <span>在线: <strong id="statOnline">0</strong></span>
+      <span>视野蛇/食物: <strong id="statAoi">0 / 0</strong></span>
+      <span>Tick: <strong id="statTick">0</strong></span>
+      <span>RTT: <strong id="statRtt">-</strong></span>
+      <span>加速: <strong id="statBoost">OFF</strong></span>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <div class="stage-wrap">
+      <canvas id="arena" width="960" height="480"></canvas>
+
+      <div id="loginOverlay" class="overlay">
+        <div class="card">
+          <h2>进入多人贪吃蛇竞技场</h2>
+          <p>直连本地 C++17 Multi-Reactor 游戏服务器，支持九宫格 AOI 视野同步与实时排行榜。</p>
+          <input id="nameInput" type="text" maxlength="20" placeholder="输入昵称" value="Player" />
+          <button id="joinBtn">连接并开始游戏</button>
+          <p id="connError" style="color: var(--danger); margin-top: 10px; margin-bottom: 0;"></p>
+        </div>
+      </div>
+
+      <div id="deathOverlay" class="overlay hidden">
+        <div class="card">
+          <h2 style="color: var(--danger);">你已阵亡</h2>
+          <p id="deathDetail"></p>
+          <button id="respawnBtn">重新复活 (R)</button>
+        </div>
+      </div>
+    </div>
+
+    <aside>
+      <div class="panel">
+        <h3><span>实时排行榜</span><span id="lbOnline">0 online</span></h3>
+        <ul id="lbList" class="lb-list">
+          <li class="lb-item"><span style="color: var(--muted);">等待连接...</span></li>
+        </ul>
+      </div>
+
+      <div class="panel">
+        <h3>操作与调试视图</h3>
+        <div class="controls">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或 方向键：控制移动</div>
+          <div><kbd>Space</kbd>：开关加速（需长度 &gt; 4）</div>
+          <div><kbd>R</kbd>：死亡冷却后复活</div>
+        </div>
+        <label class="toggle-row">
+          <span>显示九宫格 AOI 视野框 (10×10 格)</span>
+          <input id="showAoiToggle" type="checkbox" checked />
+        </label>
+        <div class="controls" style="margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px;">
+          <div><span style="color:#fb7185;">●</span> 普通食物 (+10) &nbsp; <span style="color:#fbbf24;">●</span> 金浆果 (+30)</div>
+          <div><span style="color:#c084fc;">●</span> 能量球 (+50) &nbsp; <span style="color:#38bdf8;">●</span> 掉落/加速残渣 (+15)</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const MAGIC = 0x534E;
+    const MSG_C2S_LOGIN = 1;
+    const MSG_S2C_LOGIN_RESP = 2;
+    const MSG_C2S_HEARTBEAT = 3;
+    const MSG_S2C_HEARTBEAT = 4;
+    const MSG_C2S_INPUT = 5;
+    const MSG_C2S_RESPAWN = 6;
+    const MSG_S2C_WORLD_SNAPSHOT = 7;
+    const MSG_S2C_LEADERBOARD = 8;
+    const MSG_S2C_PLAYER_DEAD = 9;
+
+    const DIR_UP = 0, DIR_DOWN = 1, DIR_LEFT = 2, DIR_RIGHT = 3;
+    const AOI_CELL_SIZE = 10;
+
+    const canvas = document.getElementById("arena");
+    const ctx = canvas.getContext("2d");
+
+    const state = {
+      ws: null,
+      seq: 1,
+      playerId: 0,
+      mapW: 80,
+      mapH: 40,
+      tickRate: 10,
+      dir: DIR_RIGHT,
+      boosting: false,
+      snapshot: null,
+      leaderboard: [],
+      online: 0,
+      rttMs: null,
+      hbTimer: null,
+    };
+
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder("utf-8");
+
+    function encodeFrame(msgId, payloadBytes) {
+      const payload = payloadBytes || new Uint8Array(0);
+      const buf = new ArrayBuffer(12 + payload.length);
+      const dv = new DataView(buf);
+      dv.setUint16(0, MAGIC, false);
+      dv.setUint16(2, msgId, false);
+      dv.setUint32(4, state.seq++, false);
+      dv.setUint32(8, payload.length, false);
+      new Uint8Array(buf, 12).set(payload);
+      return buf;
+    }
+
+    function sendFrame(msgId, payloadBytes) {
+      if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+        state.ws.send(encodeFrame(msgId, payloadBytes));
+      }
+    }
+
+    function sendInput() {
+      const p = new Uint8Array([state.dir, state.boosting ? 1 : 0]);
+      sendFrame(MSG_C2S_INPUT, p);
+      document.getElementById("statBoost").textContent = state.boosting ? "ON" : "OFF";
+      document.getElementById("statBoost").style.color = state.boosting ? "#fbbf24" : "#e6edf7";
+    }
+
+    class Reader {
+      constructor(dv, offset) { this.dv = dv; this.pos = offset; }
+      u8() { const v = this.dv.getUint8(this.pos); this.pos += 1; return v; }
+      u16() { const v = this.dv.getUint16(this.pos, false); this.pos += 2; return v; }
+      u32() { const v = this.dv.getUint32(this.pos, false); this.pos += 4; return v; }
+      u64() {
+        const hi = this.u32();
+        const lo = this.u32();
+        return hi * 4294967296 + lo;
+      }
+      str() {
+        const len = this.u16();
+        const bytes = new Uint8Array(this.dv.buffer, this.dv.byteOffset + this.pos, len);
+        this.pos += len;
+        return decoder.decode(bytes);
+      }
+    }
+
+    function handleMessage(arrayBuf) {
+      if (arrayBuf.byteLength < 12) return;
+      const dv = new DataView(arrayBuf);
+      if (dv.getUint16(0, false) !== MAGIC) return;
+      const msgId = dv.getUint16(2, false);
+      const r = new Reader(dv, 12);
+
+      if (msgId === MSG_S2C_LOGIN_RESP) {
+        state.playerId = r.u32();
+        state.mapW = r.u16();
+        state.mapH = r.u16();
+        state.tickRate = r.u16();
+        canvas.width = state.mapW * 12;
+        canvas.height = state.mapH * 12;
+        document.getElementById("loginOverlay").classList.add("hidden");
+      } else if (msgId === MSG_S2C_HEARTBEAT) {
+        const sentMs = r.u64();
+        state.rttMs = Math.max(0, performance.now() - sentMs);
+        document.getElementById("statRtt").textContent = `${state.rttMs.toFixed(1)} ms`;
+      } else if (msgId === MSG_S2C_WORLD_SNAPSHOT) {
+        const tick = r.u32();
+        const selfId = r.u32();
+        const selfAlive = r.u8() !== 0;
+        const selfScore = r.u32();
+        const snakeCount = r.u16();
+        const snakes = [];
+        for (let i = 0; i < snakeCount; i++) {
+          const playerId = r.u32();
+          const name = r.str();
+          const score = r.u32();
+          const dir = r.u8();
+          const boosting = r.u8() !== 0;
+          const bodyLen = r.u16();
+          const body = [];
+          for (let j = 0; j < bodyLen; j++) {
+            body.push([r.u16(), r.u16()]);
+          }
+          snakes.push({ playerId, name, score, dir, boosting, body });
+        }
+        const foodCount = r.u16();
+        const foods = [];
+        for (let i = 0; i < foodCount; i++) {
+          foods.push({ id: r.u32(), type: r.u8(), x: r.u16(), y: r.u16() });
+        }
+        state.snapshot = { tick, selfId, selfAlive, selfScore, snakes, foods };
+        document.getElementById("statScore").textContent = selfScore;
+        document.getElementById("statTick").textContent = tick;
+        document.getElementById("statAoi").textContent = `${snakes.length} / ${foods.length}`;
+        if (selfAlive) {
+          document.getElementById("deathOverlay").classList.add("hidden");
+        }
+      } else if (msgId === MSG_S2C_LEADERBOARD) {
+        state.online = r.u32();
+        const count = r.u16();
+        const list = [];
+        for (let i = 0; i < count; i++) {
+          list.push({ playerId: r.u32(), name: r.str(), score: r.u32() });
+        }
+        state.leaderboard = list;
+        document.getElementById("statOnline").textContent = state.online;
+        document.getElementById("lbOnline").textContent = `${state.online} online`;
+        renderLeaderboard();
+      } else if (msgId === MSG_S2C_PLAYER_DEAD) {
+        const killerId = r.u32();
+        const finalScore = r.u32();
+        const reason = r.str();
+        state.boosting = false;
+        document.getElementById("statBoost").textContent = "OFF";
+        const reasonMap = {
+          hit_wall: "撞到了地图边界",
+          hit_self: "撞到了自己的身体",
+          hit_snake: `撞到了玩家 #${killerId}`,
+          head_on_collision: `与玩家 #${killerId} 正面对撞`,
+        };
+        document.getElementById("deathDetail").textContent =
+          `${reasonMap[reason] || reason} · 最终得分 ${finalScore}（冷却 1.5s 后可复活）`;
+        document.getElementById("deathOverlay").classList.remove("hidden");
+      }
+    }
+
+    function renderLeaderboard() {
+      const ul = document.getElementById("lbList");
+      ul.innerHTML = "";
+      state.leaderboard.forEach((item, idx) => {
+        const li = document.createElement("li");
+        li.className = "lb-item" + (item.playerId === state.playerId ? " me" : "");
+        li.innerHTML = `<span>#${idx + 1} ${escapeHtml(item.name)}</span><span class="lb-score">${item.score}</span>`;
+        ul.appendChild(li);
+      });
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function colorForPlayer(pid) {
+      if (pid === state.playerId) return { head: "#34d399", body: "#10b981" };
+      const hue = (pid * 67) % 360;
+      return { head: `hsl(${hue}, 85%, 65%)`, body: `hsl(${hue}, 70%, 48%)` };
+    }
+
+    function renderLoop() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cell = w / state.mapW;
+
+      ctx.fillStyle = "#070b16";
+      ctx.fillRect(0, 0, w, h);
+
+      // Draw subtle arena grid + AOI 10x10 macro-grid
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.05)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = 0; x <= state.mapW; x++) {
+        ctx.moveTo(x * cell, 0);
+        ctx.lineTo(x * cell, h);
+      }
+      for (let y = 0; y <= state.mapH; y++) {
+        ctx.moveTo(0, y * cell);
+        ctx.lineTo(w, y * cell);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+      ctx.beginPath();
+      for (let x = 0; x <= state.mapW; x += AOI_CELL_SIZE) {
+        ctx.moveTo(x * cell, 0);
+        ctx.lineTo(x * cell, h);
+      }
+      for (let y = 0; y <= state.mapH; y += AOI_CELL_SIZE) {
+        ctx.moveTo(0, y * cell);
+        ctx.lineTo(w, y * cell);
+      }
+      ctx.stroke();
+
+      const snap = state.snapshot;
+      if (snap) {
+        // Highlight current 3x3 AOI visibility box
+        if (document.getElementById("showAoiToggle").checked) {
+          let vx = Math.floor(state.mapW / 2), vy = Math.floor(state.mapH / 2);
+          const me = snap.snakes.find((s) => s.playerId === state.playerId);
+          if (me && me.body.length > 0) {
+            vx = me.body[0][0];
+            vy = me.body[0][1];
+          }
+          const cx = Math.floor(vx / AOI_CELL_SIZE);
+          const cy = Math.floor(vy / AOI_CELL_SIZE);
+          const minX = Math.max(0, (cx - 1) * AOI_CELL_SIZE);
+          const minY = Math.max(0, (cy - 1) * AOI_CELL_SIZE);
+          const maxX = Math.min(state.mapW, (cx + 2) * AOI_CELL_SIZE);
+          const maxY = Math.min(state.mapH, (cy + 2) * AOI_CELL_SIZE);
+
+          ctx.fillStyle = "rgba(56, 189, 248, 0.06)";
+          ctx.fillRect(minX * cell, minY * cell, (maxX - minX) * cell, (maxY - minY) * cell);
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(minX * cell, minY * cell, (maxX - minX) * cell, (maxY - minY) * cell);
+        }
+
+        // Draw foods
+        const foodStyle = {
+          1: { color: "#fb7185", r: 0.34 },
+          2: { color: "#fbbf24", r: 0.44 },
+          3: { color: "#c084fc", r: 0.50 },
+          4: { color: "#38bdf8", r: 0.32 },
+        };
+        for (const f of snap.foods) {
+          const st = foodStyle[f.type] || foodStyle[1];
+          ctx.fillStyle = st.color;
+          ctx.beginPath();
+          ctx.arc((f.x + 0.5) * cell, (f.y + 0.5) * cell, cell * st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Draw snakes
+        for (const s of snap.snakes) {
+          const col = colorForPlayer(s.playerId);
+          for (let i = s.body.length - 1; i >= 0; i--) {
+            const [bx, by] = s.body[i];
+            const isHead = i === 0;
+            const pad = isHead ? 0.5 : 1.4;
+            ctx.fillStyle = isHead ? col.head : col.body;
+            if (isHead && s.boosting) {
+              ctx.shadowColor = "#fbbf24";
+              ctx.shadowBlur = 12;
+            } else {
+              ctx.shadowBlur = 0;
+            }
+            ctx.beginPath();
+            ctx.roundRect(bx * cell + pad, by * cell + pad, cell - pad * 2, cell - pad * 2, isHead ? 4 : 3);
+            ctx.fill();
+          }
+          ctx.shadowBlur = 0;
+
+          if (s.body.length > 0) {
+            const [hx, hy] = s.body[0];
+            ctx.fillStyle = "#e6edf7";
+            ctx.font = "11px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(s.name, (hx + 0.5) * cell, hy * cell - 3);
+          }
+        }
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    function connect() {
+      const name = document.getElementById("nameInput").value.trim() || "Player";
+      document.getElementById("connError").textContent = "";
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const ws = new WebSocket(`${proto}://${location.host}/ws`);
+      ws.binaryType = "arraybuffer";
+      state.ws = ws;
+
+      ws.onopen = () => {
+        document.getElementById("connDot").classList.add("online");
+        const nameBytes = encoder.encode(name);
+        const payload = new Uint8Array(2 + nameBytes.length);
+        new DataView(payload.buffer).setUint16(0, nameBytes.length, false);
+        payload.set(nameBytes, 2);
+        sendFrame(MSG_C2S_LOGIN, payload);
+
+        if (state.hbTimer) clearInterval(state.hbTimer);
+        state.hbTimer = setInterval(() => {
+          const nowMs = Math.floor(performance.now());
+          const p = new ArrayBuffer(8);
+          const dv = new DataView(p);
+          dv.setUint32(0, Math.floor(nowMs / 4294967296), false);
+          dv.setUint32(4, nowMs >>> 0, false);
+          sendFrame(MSG_C2S_HEARTBEAT, new Uint8Array(p));
+        }, 1500);
+      };
+
+      ws.onmessage = (ev) => handleMessage(ev.data);
+
+      ws.onclose = () => {
+        document.getElementById("connDot").classList.remove("online");
+        if (state.hbTimer) clearInterval(state.hbTimer);
+        document.getElementById("loginOverlay").classList.remove("hidden");
+        document.getElementById("connError").textContent =
+          "连接已断开，请确认 C++ snake_server 正在运行。";
+      };
+    }
+
+    document.getElementById("joinBtn").addEventListener("click", connect);
+    document.getElementById("nameInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") connect();
+    });
+    document.getElementById("respawnBtn").addEventListener("click", () => sendFrame(MSG_C2S_RESPAWN));
+
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement === document.getElementById("nameInput")) return;
+      let changed = false;
+      if (e.key === "w" || e.key === "W" || e.key === "ArrowUp") { state.dir = DIR_UP; changed = true; }
+      else if (e.key === "s" || e.key === "S" || e.key === "ArrowDown") { state.dir = DIR_DOWN; changed = true; }
+      else if (e.key === "a" || e.key === "A" || e.key === "ArrowLeft") { state.dir = DIR_LEFT; changed = true; }
+      else if (e.key === "d" || e.key === "D" || e.key === "ArrowRight") { state.dir = DIR_RIGHT; changed = true; }
+      else if (e.key === " ") { e.preventDefault(); state.boosting = !state.boosting; changed = true; }
+      else if (e.key === "r" || e.key === "R") { sendFrame(MSG_C2S_RESPAWN); }
+      if (changed) {
+        e.preventDefault();
+        sendInput();
+      }
+    });
+
+    requestAnimationFrame(renderLoop);
+  </script>
+</body>
+</html>

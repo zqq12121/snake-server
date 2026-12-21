@@ -16,6 +16,7 @@
 * **游戏研发工程工具链 (`tools/`, `scripts/`)**
   * **配置表管线 (`tools/config_pipeline.py`)**：解析 `configs/csv/*.csv`，校验字段类型、上下界与主键唯一性，自动生成 C++ 强类型头文件 `src/game/generated_config.h` 与 JSON。
   * **并发压测工具 (`tools/load_test.py`)**：基于 `asyncio` 模拟并发机器人，输出 QPS、吞吐量与心跳 RTT（Avg / P95 / P99）。
+  * **Web 图形界面与网关 (`tools/web_gateway.py`, `tools/web_client/index.html`)**：零依赖 RFC 6455 WebSocket-to-TCP 网关 + HTML5 Canvas 界面，支持浏览器直接多人联机游玩、实时排行榜、延迟显示以及**九宫格 AOI 视野框可视化**。
   * **终端多人客户端 (`tools/play_client.py`)**：基于 Python 标准库 `curses`（零第三方依赖），可开多个终端窗口直接联机游玩。
 
 ---
@@ -42,7 +43,7 @@ Release 模式构建（用于性能压测）：
 
 > 使用 **CLion** 时，直接打开 `snake-server` 根目录即可自动识别 `CMakeLists.txt` 并构建 `snake_server` 与 `snake_tests`。
 
-### 2. 启动服务器并多人联机试玩
+### 2. 启动服务器并在浏览器图形界面联机游玩
 
 终端 1 — 启动 C++ 服务端：
 
@@ -50,14 +51,19 @@ Release 模式构建（用于性能压测）：
 ./build/Debug/snake_server --port 9000 --io-threads 2
 ```
 
-终端 2 & 终端 3 — 启动多个玩家客户端：
+终端 2 — 启动零依赖 Web 网关，然后浏览器打开 `http://127.0.0.1:8080`（可开多个标签页多人联机，或同时运行 `load_test.py` 观看几十个机器人混战）：
+
+```bash
+python3 tools/web_gateway.py --web-port 8080 --server-port 9000
+```
+
+（可选）也可以使用终端字符版客户端：
 
 ```bash
 python3 tools/play_client.py --host 127.0.0.1 --port 9000 --name Alice
-python3 tools/play_client.py --host 127.0.0.1 --port 9000 --name Bob
 ```
 
-操作说明：`WASD` / 方向键转向，`Space` 开关加速，`R` 死亡后重生，`Q` 退出。
+操作说明：`WASD` / 方向键转向，`Space` 开关加速，`R` 死亡后重生。
 
 ### 3. 运行多机器人压测 & AOI 带宽对比
 
